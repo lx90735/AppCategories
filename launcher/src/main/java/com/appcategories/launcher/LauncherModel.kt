@@ -1,11 +1,8 @@
 package com.appcategories.launcher
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 
-/**
- * 轻量图标/应用 GUI 模型（纯数据，无 Compose 依赖，便于单测与复用）。
- */
+/** 轻量应用数据模型（纯数据，无 Compose 依赖，便于单测与复用）。 */
 data class AppItem(
     val packageName: String,
     val label: String,
@@ -14,6 +11,7 @@ data class AppItem(
     val isUserApp: Boolean = true,
 )
 
+/** 分类文件夹：key/label/颜色 + 该分类下的应用列表。 */
 data class FolderItem(
     val key: String,
     val label: String,
@@ -21,12 +19,12 @@ data class FolderItem(
     val apps: List<AppItem>,
 )
 
-/**
- * 把首页数据按「分类 -> 文件夹」组装。
- * 纯函数：输入已排好序的应用列表，输出保持传入顺序的分组（空分组不输出）。
- */
 object LauncherModel {
 
+    /**
+     * 把应用按分类组装成文件夹。
+     * @param categoryOrder 分类展示顺序（可被自定义顺序覆盖）
+     */
     fun folders(
         apps: List<AppItem>,
         categoryOrder: List<String>,
@@ -42,10 +40,9 @@ object LauncherModel {
         for (key in order) {
             val list = byKey[key] ?: continue
             if (list.isEmpty()) continue
-            val first = list[0]
             out += FolderItem(
                 key = key,
-                label = first.categoryName,
+                label = list[0].categoryName,
                 colorHex = colorOf(key),
                 apps = list,
             )
@@ -53,9 +50,8 @@ object LauncherModel {
         return out
     }
 
-    fun categoryIdOf(code: String): Int = code.hashCode()
-
-    private fun colorOf(key: String): Long = when (key) {
+    /** 分类 key -> 颜色（ARGB）。 */
+    fun colorOf(key: String): Long = when (key) {
         "SHOPPING" -> 0xFFF97316
         "SOCIAL" -> 0xFF10B981
         "PHOTO" -> 0xFF6366F1
