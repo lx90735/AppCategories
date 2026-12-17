@@ -25,3 +25,7 @@ Thumbs.db
 
 # WorkBuddy workspace metadata
 .workbuddy/
+
+# 本地手动安装用的未签名 APK（不随源码入库）
+/AppCategories-*.apk
+/*.apk
