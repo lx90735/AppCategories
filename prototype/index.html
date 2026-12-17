@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Launcher 交互原型</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#181c22; --card:#21262e; --line:#313742;
+    --text:#e6e9ef; --dim:#8b93a1; --accent:#3b82f6;
+    --comm:#10b981; --net:#3b82f6; --game:#8b5cf6; --media:#ef4444; --tool:#f59e0b; --sys:#64748b;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; display:flex; flex-direction:column; align-items:center; padding:16px; min-height:100vh;}
+  .topbar{width:100%; max-width:1120px; display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;}
+  .topbar h1{font-size:16px; font-weight:600;}
+  .topbar h1 span{color:var(--dim); font-weight:400; font-size:12px; margin-left:8px;}
+  .tabs{display:flex; gap:5px; flex-wrap:wrap;}
+  .tabs button{background:var(--card); color:var(--dim); border:1px solid var(--line); padding:5px 11px; border-radius:999px; font-size:12px; cursor:pointer;}
+  .tabs button:hover{color:var(--text);}
+  .tabs button.on{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .stage{display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; justify-content:center; max-width:1120px; width:100%;}
+  .phone{width:388px; height:790px; border-radius:40px; border:9px solid #2a2e36; background:#000; position:relative; overflow:hidden; flex-shrink:0; box-shadow:0 24px 60px rgba(0,0,0,.55);}
+  .screen{position:absolute; inset:0; overflow:hidden; display:flex; flex-direction:column;}
+  .notes{flex:1; min-width:270px; max-width:400px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; font-size:12.5px; line-height:1.75;}
+  .notes h3{font-size:12.5px; color:var(--accent); margin-bottom:6px; letter-spacing:.4px;}
+  .notes ul{list-style:none;}
+  .notes li{padding:2px 0; color:var(--dim);}
+  .notes li b{color:var(--text); font-weight:500;}
+  .notes li::before{content:"·"; color:var(--accent); margin-right:7px;}
+  .scroll{overflow-y:auto; scrollbar-width:none;}
+  .scroll::-webkit-scrollbar{display:none;}
+  .click{cursor:pointer;}
+  .click:active{opacity:.7;}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>Smart Launcher 交互原型<span>appcategories · 可点击交互</span></h1>
+  <div class="tabs" id="tabs"></div>
+</div>
+<div class="stage">
+  <div class="phone"><div class="screen" id="screen"></div></div>
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+// ==================== 数据 ====================
+const CATS = [
+  {key:'COMMUNICATION', name:'通讯', color:'#10b981', count:14, glyph:'通'},
+  {key:'NETWORK',       name:'网络', color:'#3b82f6', count:35, glyph:'网'},
+  {key:'GAME',          name:'游戏', color:'#8b5cf6', count:2,  glyph:'游'},
+  {key:'MEDIA',         name:'媒体', color:'#ef4444', count:21, glyph:'媒'},
+  {key:'TOOLS',         name:'工具', color:'#f59e0b', count:91, glyph:'工'},
+  {key:'SYSTEM',        name:'设置', color:'#64748b', count:2,  glyph:'设'},
+];
+const APPS = {
+  COMMUNICATION:[['电话','通'],['电子邮件','邮'],['飞书','飞'],['联系人','联'],['企业微信','企'],['微博','微'],['微信','微'],['小红书','小'],['信息','信'],['QQ','Q'],['Telegram','T'],['Telegram X','T']],
+  NETWORK:[['百度网盘','百'],['高德地图','高'],['百度地图','地'],['夸克','夸'],['淘宝','淘'],['闲鱼','闲'],['拼多多','拼'],['美团','美'],['京东','京']],
+  GAME:[['王者荣耀','王'],['金铲铲之战','金']],
+  MEDIA:[['抖音','抖'],['哔哩哔哩','哔'],['QQ音乐','Q'],['剪映','剪'],['图库','图'],['相机','相']],
+  TOOLS:[['计算器','计'],['日历','日'],['闹钟时钟','闹'],['录音机','录'],['天气','天'],['扫描','扫'],['文件','文']],
+  SYSTEM:[['手机管家','手'],['设置','设']],
+};
+const catByKey = k => CATS.find(c=>c.key===k);
+
+// ==================== 状态 ====================
+const S = {
+  page:'home',        // home / grid / search / settings / subs
+  gridCat:'COMMUNICATION',
+  settingsSection:null,
+  editMode:false,
+  toast:'',
+};
+let toastTimer = null;
+function toast(msg){ S.toast=msg; render(); clearTimeout(toastTimer); toastTimer=setTimeout(()=>{S.toast='';render();},1500); }
+
+// ==================== 渲染入口 ====================
+const TABS = [
+  ['主页','home'],['应用网格','grid'],['搜索','search'],['设置','settings'],
+];
+function renderTabs(){
+  document.getElementById('tabs').innerHTML = TABS.map(([n,p])=>
+    `<button class="${S.page===p?'on':''}" onclick="go('${p}')">${n}</button>`).join('')
+    + `<button class="${S.page==='subs'?'on':''}" onclick="go('apps-grid-settings')">子设置页</button>`;
+}
+function render(){
+  renderTabs();
+  const screen = document.getElementById('screen');
+  let html='';
+  if(S.page==='home') html = renderHome();
+  else if(S.page==='grid') html = renderGrid();
+  else if(S.page==='search') html = renderSearch();
+  else if(S.page==='settings') html = renderSettings();
+  else if(S.page==='subs') html = renderSubs();
+  screen.innerHTML = html + (S.toast ? `<div style="position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:9px;font-size:12px;white-space:nowrap;z-index:99">${S.toast}</div>`:'');
+  renderNotes();
+}
+function go(p){ if(p==='apps-grid-settings'){S.page='subs';} else {S.page=p;} S.toast=''; render(); }
+
+// ==================== 主页 ====================
+function renderHome(){
+  const tiles = CATS.map(c=>`
+    <div class="click" onclick="go('grid');S.gridCat='${c.key}';render()" oncontextmenu="toast('长按：编辑图标/重命名/移除')"
+         style="display:flex;flex-direction:column;align-items:center;gap:5px">
+      <div style="width:58px;height:58px;border-radius:17px;background:${c.color}22;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:${c.color}">${c.glyph}</div>
+      <div style="font-size:12px">${c.name}</div>
+      <div style="font-size:10px;color:var(--dim)">${c.count} 个</div>
+    </div>`).join('');
+  return `
+  <div class="scroll" style="flex:1;display:flex;flex-direction:column;background:#101418">
+    <div style="padding:62px 20px 0;display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-size:44px;font-weight:300;line-height:1">17:45</div>
+        <div style="font-size:12px;color:var(--dim);margin-top:6px">12月17日周四 · 6°C</div>
+      </div>
+      <div class="click" onclick="go('settings')" style="font-size:22px;padding:4px 8px">⚙</div>
+    </div>
+    <div style="margin:16px 20px 0;background:#1b2129;border-radius:12px;padding:10px 14px;font-size:11px;color:var(--dim)">12月24日 · 起点年度列车发车啦，查收专属座席～</div>
+    <div style="flex:1"></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;padding:0 18px">${tiles}</div>
+    <div class="click" onclick="go('search')" style="margin:18px 20px 0;background:#1b2129;border-radius:18px;padding:13px 16px;font-size:13px;color:var(--dim)">Smart search</div>
+    <div style="padding:12px 20px 22px;display:flex;justify-content:center">
+      <div class="click" onclick="S.gridCat='COMMUNICATION';go('grid')" style="font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:4px 14px">↑ 上滑进入应用网格</div>
+    </div>
+  </div>`;
+}
+
+// ==================== 应用网格 ====================
+function renderGrid(){
+  const c = catByKey(S.gridCat);
+  const apps = (APPS[S.gridCat]||[]).map(([n,g])=>`
+    <div class="click" onclick="toast('启动 ${n}')" oncontextmenu="toast('长按：编辑图标/重命名/隐藏/移到分类')"
+         style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0">
+      <div style="width:58px;height:58px;border-radius:16px;background:${c.color}22;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;color:${c.color}">${g}</div>
+      <div style="font-size:11px;width:64px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n}</div>
+    </div>`).join('');
+  const labels = CATS.map(k=>`
+    <div class="click" onclick="S.gridCat='${k.key}';render()"
+         style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;opacity:${k.key===S.gridCat?1:.55}">
+      <div style="width:34px;height:34px;border-radius:50%;background:${k.color}33;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:${k.color}">${k.glyph}</div>
+      <div style="font-size:10px">${k.name}</div>
+    </div>`).join('');
+  return `
+  <div style="flex:1;display:flex;flex-direction:column;background:#101418">
+    <div style="padding:48px 14px 6px;display:flex;align-items:center;gap:6px">
+      <div class="click" onclick="go('home')" style="font-size:20px;padding:2px 8px">←</div>
+      <div style="flex:1;font-size:16px;font-weight:600">${c.name}</div>
+      <div class="click" onclick="go('search')" style="font-size:12px;color:var(--dim);padding:4px 10px">按名称搜索</div>
+    </div>
+    <div class="scroll" style="flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 14px;align-content:start">${apps}</div>
+    <div style="display:flex;border-top:1px solid var(--line);background:#12171c">${labels}</div>
+  </div>`;
+}
+
+// ==================== 搜索 ====================
+function renderSearch(){
+  return `
+  <div style="flex:1;display:flex;flex-direction:column;background:#101418">
+    <div style="padding:52px 16px 8px;display:flex;align-items:center;gap:8px">
+      <div class="click" onclick="go('home')" style="font-size:20px;padding:2px 8px">←</div>
+      <div style="flex:1;background:#1b2129;border-radius:14px;padding:10px 14px;font-size:13px;color:var(--dim)">搜索联系人与应用</div>
+    </div>
+    <div class="scroll" style="flex:1;padding:10px 16px">
+      <div style="font-size:11px;color:var(--dim);margin:10px 0 6px">搜索启动页</div>
+      ${[['通讯','2'],['应用','4'],['搜索结果',''],['快捷方式',''],['媒体',''],['日历',''],['设置','']].map(([n,c])=>`
+        <div class="click" onclick="toast('进入 ${n} 快捷搜索')" style="display:flex;justify-content:space-between;padding:12px 4px;border-bottom:1px solid #1d232b;font-size:13px">
+          <span>${n}</span><span style="color:var(--dim);font-size:12px">${c}</span>
+        </div>`).join('')}
+      <div style="font-size:11px;color:var(--dim);margin:18px 0 6px">设置 → 搜索页面</div>
+      <div style="font-size:12px;color:var(--dim);line-height:1.9">
+        · 搜寻引擎供应商：<b style="color:var(--text)">Baidu</b><br>
+        · 在搜索结果中显示隐藏的应用<br>
+        · 在通讯簿中查找联系人<br>
+        · 在 Play 商店搜索应用<br>
+        · 查找设备上的文件<br>
+        · 查找日历中的事件
+      </div>
+    </div>
+  </div>`;
+}
+
+// ==================== 设置目录 ====================
+const SETS = [
+  ['页面','主页','应用网格','搜索页面','订阅源'],
+  ['其他','高级功能','安全和隐私','多显示屏设置','故障排除','通过评论支持我们','版本资讯'],
+];
+function renderSettings(){
+  const item = (label, sub, on) => `
+    <div class="click" onclick="${on}" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #1d232b">
+      <div style="flex:1"><div style="font-size:14px">${label}</div>${sub?`<div style="font-size:11px;color:var(--dim);margin-top:2px">${sub}</div>`:''}</div>
+      <span style="color:var(--dim)">›</span>
+    </div>`;
+  return `
+  <div class="scroll" style="flex:1;display:flex;flex-direction:column;background:#101418">
+    <div style="padding:50px 16px 8px;display:flex;align-items:center;gap:8px">
+      <div class="click" onclick="go('home')" style="font-size:20px;padding:2px 8px">←</div>
+      <div style="font-size:18px;font-weight:600">设置</div>
+    </div>
+    <div style="margin:6px 16px 0;background:#1b2129;border-radius:12px;padding:12px 14px;font-size:12px">将 Smart Launcher 设置为默认启动器</div>
+    <div style="margin:10px 16px 0;background:linear-gradient(135deg,#1d2b3a,#2a2118);border-radius:14px;padding:14px">
+      <div style="font-size:14px;font-weight:600;color:#f0b429">付费</div>
+      <div style="font-size:11px;color:var(--dim);margin:4px 0 10px">升级以解锁全新定制小部件、壁纸和酷炫的新功能</div>
+      <div class="click" onclick="toast('购买专业版')" style="display:inline-block;background:#f0b429;color:#111;font-size:12px;font-weight:600;padding:6px 14px;border-radius:8px">购买专业版</div>
+    </div>
+    <div style="margin-top:10px">
+      ${item('壁纸','Wallpaper Studio / Backdrops / 其他图片',"S.page='subs';S.settingsSection='wallpaper';render()")}
+      ${item('全局外观','主题 / 图标外观 / 小部件 / 字体 / 文件夹 / 动画 / 模糊',"S.page='subs';S.settingsSection='appearance';render()")}
+      ${item('手势与快捷键','双击 / 快捷键 / 智能屏幕关闭 / 滑动手势',"S.page='subs';S.settingsSection='gestures';render()")}
+      ${item('备份','选择备份文件夹 / 从备份文件恢复',"S.page='subs';S.settingsSection='backup';render()")}
+      ${item('炫耀您的桌面主页','生成桌面视频分享','toast(\"生成桌面视频\")')}
+    </div>
+    <div style="font-size:11px;color:var(--dim);padding:16px 18px 4px">页面</div>
+    ${item('主页','图标外观 / 网格属性 / 停靠栏 / 显示指示器 / 新应用 / 高级设置',"S.page='subs';S.settingsSection='home';render()")}
+    ${item('应用网格','图标外观 / 网格属性 / 启动视图 / 类别栏 / 切换特效 / 预设 / 高级设置',"S.page='subs';S.settingsSection='grid';render()")}
+    ${item('搜索页面','搜寻引擎供应商 / 搜索启动页 / 搜索结果来源',"S.page='subs';S.settingsSection='search';render()")}
+    ${item('订阅源','订阅源列表与管理',"S.page='subs';S.settingsSection='feeds';render()")}
+    ${item('页面管理器','修改或移动您的主页','toast(\"页面管理器\")')}
+    <div style="font-size:11px;color:var(--dim);padding:16px 18px 4px">其他</div>
+    ${item('高级功能','Smart Launcher Pro / 智能小部件','toast(\"高级功能\")')}
+    ${item('安全和隐私','PIN 码 / 指纹 / 保护隐藏应用 / 隐藏应用管理','toast(\"安全和隐私\")')}
+    ${item('多显示屏设置','所有地方相同 / 独立设置','toast(\"多显示屏设置\")')}
+    ${item('故障排除','重启 / 重置默认启动器 / 常见问题 / 报告崩溃 / 还原','toast(\"故障排除\")')}
+    ${item('通过评论支持我们','','toast(\"评价\")')}
+    ${item('版本资讯','','toast(\"版本资讯\")')}
+    <div style="height:30px"></div>
+  </div>`;
+}
+
+// ==================== 子设置页 ====================
+const SUBS = {
+  home: { title:'主页', groups:[
+    {items:[['图标外观','图标包 / 预设 / 自适应图标 / 形状 / 双击图标 / 文件夹图标',"toast('图标外观')"],
+            ['网格属性','4x8 / 5x10 / 6x12 · 列数 4 · 行数 8 · 图标大小 68dp · 原地旋转 · 应用名称 · 自定义填充距 · 循环滚动',"toast('网格属性')"],
+            ['停靠栏','启用 / 停靠栏图标',"toast('停靠栏')"]]},
+    {items:[['显示指示器','显示一个标有您正在哪一页的指示器','toggle'],
+            ['将新安装的应用添加到主页','新安装的应用将会自动添加到您的主页','toggle']]},
+    {items:[['高级设置','反转页面顺序 / 提高可读性 / 让额外主页变暗 / 底部按钮',"toast('高级设置')"]]},
+  ]},
+  grid: { title:'应用网格', groups:[
+    {items:[['图标外观','图标包 / 预设 / 自适应图标 / 自定义形状',"toast('图标外观')"],
+            ['网格属性','列数 / 行数 / 图标大小 / 应用名称',"toast('网格属性')"],
+            ['启动视图','最后一次打开的类别 / 通讯 / 网络 / 游戏 / 媒体 / 工具 / 设置 / 搜索 / 按名称搜索',"toast('启动视图')"],
+            ['类别栏','底部 6 类标签栏','toggle'],
+            ['列表切换特效','切换类别时的过渡动画',"toast('切换特效')"],
+            ['预设','网格与外观预设',"toast('预设')"]]},
+    {items:[['高级设置','按名称搜索 / 隐藏 Play 商店图标 / 隐藏新应用上的标记 / 隐藏未使用的应用图标 / 向下移动图标 / 应用程序由底部堆起 / 应用启动后关闭应用页面 / 保留上一次位置',"toast('高级设置')"]]},
+  ]},
+  search: { title:'搜索页面', groups:[
+    {items:[['搜寻引擎供应商','Baidu（PRO 可换）',"toast('引擎供应商')"],
+            ['在搜索结果中显示隐藏的应用','','toggle']]},
+    {items:[['搜索启动页','通讯 2 / 应用 4 / 搜索结果 / 快捷方式 / 媒体 / 日历 / 设置',"toast('搜索启动页')"]]},
+    {items:[['在通讯簿中查找联系人','在您通讯簿中查找联系人','toggle'],
+            ['在 Play 商店搜索应用','','toggle'],
+            ['查找设备上的文件','','toggle'],
+            ['查找日历中的事件','','toggle']]},
+  ]},
+  feeds: { title:'订阅源', groups:[
+    {items:[['订阅源列表','当前无订阅源，点击添加',"toast('添加订阅源')"],
+            ['添加订阅源','RSS / 新闻 / 天气等',"toast('添加订阅源')"]]},
+  ]},
+  wallpaper: { title:'壁纸', groups:[
+    {items:[['Wallpaper Studio','获取更多 / 创建',"toast('Wallpaper Studio')"],
+            ['Backdrops wallpapers','获取更多',"toast('Backdrops')"],
+            ['壁纸','从系统壁纸选择',"toast('选择壁纸')"],
+            ['其他图片','从相册选择图片',"toast('选择图片')"]]},
+  ]},
+  appearance: { title:'全局外观', groups:[
+    {items:[['启动器主题','浅色 / 深色 / 跟随系统',"toast('启动器主题')"],
+            ['环境主题','壁纸取色',"toast('环境主题')"],
+            ['编辑主题','自定义颜色',"toast('编辑主题')"],
+            ['图标外观','图标包 / 形状',"toast('图标外观')"],
+            ['小部件','小部件样式',"toast('小部件')"],
+            ['字体','标题字体 Metropolis / 正文字体 IBM Plex Sans',"toast('字体')"],
+            ['文件夹','沉浸式文件夹 / 内容居中 / 应用名称 / 标签尺寸 / 允许换行',"toast('文件夹')"],
+            ['主页动画','无 / 模糊效果 / Fade out / Android 13 / Free Fall',"toast('主页动画')"],
+            ['模糊效果','','toggle']]},
+  ]},
+  gestures: { title:'手势与快捷键', groups:[
+    {items:[['双击','无 / 选择动作',"toast('双击动作')"],
+            ['快捷键','自定义快捷键',"toast('快捷键')"],
+            ['智能屏幕关闭','PRO',"toast('PRO 功能')"]]},
+    {items:[['启用滑动手势','单指 / 双指（双指 PRO）','toggle']]},
+  ]},
+  backup: { title:'备份', groups:[
+    {items:[['选择备份文件夹','从 Android 11 开始需选择文件夹存储备份',"toast('选择文件夹')"],
+            ['从备份文件中恢复','',"toast('恢复备份')"]]},
+  ]},
+};
+
+function renderSubs(){
+  const sec = SUBS[S.settingsSection] || SUBS.home;
+  const groups = sec.groups.map(g=>`
+    <div style="background:#171c22;border-radius:12px;margin:8px 14px;overflow:hidden">
+      ${g.items.map(([t,s,a])=>`
+        <div class="click" onclick="${a==='toggle'?'this.querySelector(\'.sw\').classList.toggle(\'on\')':a}" style="display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid #1d232b">
+          <div style="flex:1"><div style="font-size:13.5px">${t}</div>${s?`<div style="font-size:10.5px;color:var(--dim);margin-top:2px;line-height:1.5">${s}</div>`:''}</div>
+          ${a==='toggle'
+            ? `<div class="sw" style="width:38px;height:22px;border-radius:11px;background:#2a313a;position:relative;flex-shrink:0;transition:.15s"><div style="position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#8b93a1;transition:.15s"></div></div>`
+            : `<span style="color:var(--dim)">›</span>`}
+        </div>`).join('')}
+    </div>`).join('');
+  return `
+  <div class="scroll" style="flex:1;background:#101418">
+    <div style="padding:50px 16px 8px;display:flex;align-items:center;gap:8px">
+      <div class="click" onclick="S.page='settings';render()" style="font-size:20px;padding:2px 8px">←</div>
+      <div style="font-size:18px;font-weight:600">${sec.title}</div>
+    </div>
+    ${groups}
+    <div style="height:24px"></div>
+  </div>`;
+}
+
+// ==================== 交互说明面板 ====================
+const NOTES = {
+  home: {t:'主页 Home', items:[
+    '<b>点分类</b> → 进入应用网格（定位到该分类）',
+    '<b>上滑</b> → 进入应用网格（Smart Launcher 标志性手势）',
+    '<b>长按分类</b> → 手势 / 未分配 / 编辑图标 / 重命名 / 移除图标',
+    '<b>点 Smart search</b> → 搜索页',
+    '<b>长按空白</b> → 编辑模式（添加图标/文件夹/小部件/主页，壁纸/全局外观）',
+    '<b>点通知条</b> → 展开通知；<b>滑页面</b> → 切换额外主页',
+    '<b>点右上角 ⚙</b> → 设置页',
+  ]},
+  grid: {t:'应用网格 App Grid', items:[
+    '<b>点底部分类标签</b> → 切换分类（通讯/网络/游戏/媒体/工具/设置）',
+    '<b>点应用</b> → 启动',
+    '<b>长按应用</b> → 编辑图标 / 重命名 / 隐藏 / 移到分类… / 放到 Dock / 应用信息',
+    '<b>点「按名称搜索」</b> → 搜索页',
+    '<b>点 ← 或返回键</b> → 回主页',
+    '设置项在「设置 → 应用网格」：类别栏 / 启动视图 / 切换特效 / 高级设置',
+  ]},
+  search: {t:'搜索页 Search', items:[
+    '<b>输入关键字</b> → 实时过滤所有应用（按名称/包名）',
+    '<b>搜索启动页</b> → 通讯/应用/媒体/日历/设置 等快捷入口',
+    '<b>搜索来源</b> → 通讯簿联系人 / Play 商店 / 设备文件 / 日历事件',
+    '<b>点 ← 或返回键</b> → 回主页',
+    '设置项在「设置 → 搜索页面」：引擎供应商 / 搜索启动页 / 隐藏应用搜索',
+  ]},
+  settings: {t:'设置目录 Settings', items:[
+    '<b>默认启动器</b> 提示条 → 系统选择默认桌面',
+    '<b>付费卡片</b> → 购买专业版',
+    '<b>壁纸 / 全局外观 / 手势与快捷键 / 备份</b> → 各自子页',
+    '<b>页面</b> → 主页 / 应用网格 / 搜索页面 / 订阅源 / 页面管理器',
+    '<b>其他</b> → 高级功能 / 安全和隐私 / 多显示屏 / 故障排除 / 评价 / 版本资讯',
+    '<b>点子项</b> → 进入子设置页；<b>返回键</b> → 子页回目录',
+  ]},
+  subs: {t:'子设置页（8 个）', items:[
+    '<b>主页</b>：图标外观 / 网格属性 / 停靠栏 / 显示指示器 / 新应用 / 高级设置',
+    '<b>应用网格</b>：图标外观 / 网格属性 / 启动视图 / 类别栏 / 切换特效 / 预设 / 高级设置',
+    '<b>搜索页面</b>：引擎供应商 / 搜索启动页 / 结果来源',
+    '<b>订阅源</b>：订阅源列表 / 添加',
+    '<b>壁纸</b>：Wallpaper Studio / Backdrops / 壁纸 / 其他图片',
+    '<b>全局外观</b>：主题 / 图标 / 小部件 / 字体 / 文件夹 / 动画 / 模糊',
+    '<b>手势与快捷键</b>：双击 / 快捷键 / 智能屏幕关闭(PRO) / 单指·双指滑动',
+    '<b>备份</b>：选择备份文件夹 / 从备份恢复',
+    '每项带副标题说明；开关项可点击切换',
+  ]},
+};
+
+function renderNotes(){
+  const n = NOTES[S.page] || NOTES.home;
+  document.getElementById('notes').innerHTML =
+    `<h3>${n.t} · 交互说明</h3><ul>${n.items.map(i=>`<li>${i}</li>`).join('')}</ul>
+     <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);line-height:1.7">
+       原型说明：这是照抄 Smart Launcher 的交互骨架，后续可按此逐步落到 launcher 模块。
+       完整模块拆解见 <b style="color:var(--text)">prototype/SmartLauncher-模块拆解与交互.md</b>。
+     </div>`;
+}
+
+// ==================== 开关样式 ====================
+const st = document.createElement('style');
+st.textContent = `
+  .sw.on{background:var(--accent)!important;}
+  .sw.on > div{left:18px!important;background:#fff!important;}
+`;
+document.head.appendChild(st);
+
+// ==================== 启动 ====================
+render();
+
+</script>
+</body>
+</html>
