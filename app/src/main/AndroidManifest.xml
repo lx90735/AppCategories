@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 查询所有已安装应用（分类的基础；Android 11+ 必须声明） -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission"
+        xmlns:tools="http://schemas.android.com/tools" />
+
+    <!-- 新安装应用通知（Android 13+ 运行时申请） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".AppCategoriesApp"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCategories">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            注意：Android 8.0（API 26）起，PACKAGE_ADDED / PACKAGE_FULLY_REMOVED 这类隐式广播
+            不能通过清单静态注册接收。因此安装监听采用：
+              1) App 进程存活时：PackageMonitor 运行时 registerReceiver 动态监听（实时）
+              2) 进程不在时：WorkManager 定时巡检（默认每 15 分钟）
+            详见 data/PackageMonitor.kt 与 work/PackageCheckWorker.kt
+        -->
+    </application>
+
+</manifest>

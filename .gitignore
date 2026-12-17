@@ -1,0 +1,24 @@
+# Gradle / Android Studio
+.gradle/
+/local.properties
+/.idea/
+*.iml
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+
+# Signing & secrets (never commit)
+*.jks
+*.keystore
+/key.properties
+keystore.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build logs / emulator logs
+*.log
+/build_emu.log

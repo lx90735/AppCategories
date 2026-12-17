@@ -1,0 +1,6 @@
+# Normalize line endings
+* text=auto eol=lf
+*.bat text eol=crlf
+gradle/wrapper/gradle-wrapper.jar binary
+*.png binary
+*.jar binary
