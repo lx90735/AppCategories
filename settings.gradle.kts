@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "AppCategories"
 include(":app")
+include(":launcher")
