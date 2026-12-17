@@ -50,8 +50,14 @@ object LauncherModel {
         return out
     }
 
-    /** 分类 key -> 颜色（ARGB）。 */
+    /** 分类 key -> 颜色（ARGB）。Smart Launcher 6 类用主色，旧 16 类保留兼容。 */
     fun colorOf(key: String): Long = when (key) {
+        "COMMUNICATION" -> 0xFF10B981
+        "NETWORK" -> 0xFF3B82F6
+        "GAME" -> 0xFF8B5CF6
+        "MEDIA" -> 0xFFEF4444
+        "TOOLS" -> 0xFFF59E0B
+        "SYSTEM" -> 0xFF64748B
         "SHOPPING" -> 0xFFF97316
         "SOCIAL" -> 0xFF10B981
         "PHOTO" -> 0xFF6366F1

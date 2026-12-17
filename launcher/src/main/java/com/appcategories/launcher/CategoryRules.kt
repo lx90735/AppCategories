@@ -152,23 +152,94 @@ object CategoryRules {
         "com.tencent.karaoke" to "MUSIC",
     )
 
-    /** 返回 (分类英文 key, 分类中文名)。未命中返回 ("UNSORTED","新应用·待确认")。 */
+    /**
+     * Smart Launcher 6 类分类：通讯 / 网络 / 游戏 / 媒体 / 工具 / 设置。
+     * 语义与 Smart Launcher 一致，旧 16 类映射到 6 类（先映射，后续再细化规则库）。
+     */
+    private val smartLauncherNames = mapOf(
+        "COMMUNICATION" to "通讯",
+        "NETWORK" to "网络",
+        "GAME" to "游戏",
+        "MEDIA" to "媒体",
+        "TOOLS" to "工具",
+        "SYSTEM" to "设置",
+    )
+
+    /** 旧 16 类 key -> 新的 6 类 key。 */
+    private val legacyToSmart = mapOf(
+        "SHOPPING" to "NETWORK",
+        "SOCIAL" to "COMMUNICATION",
+        "PHOTO" to "MEDIA",
+        "VIDEO" to "MEDIA",
+        "MUSIC" to "MEDIA",
+        "NEWS" to "NETWORK",
+        "READING" to "MEDIA",
+        "FINANCE" to "NETWORK",
+        "TRAVEL" to "NETWORK",
+        "TOOLS" to "TOOLS",
+        "EDUCATION" to "NETWORK",
+        "HEALTH" to "TOOLS",
+        "GAME" to "GAME",
+        "OFFICE" to "TOOLS",
+        "LIFE" to "NETWORK",
+        "UNSORTED" to "TOOLS",
+    )
+
+    /** 系统设置类包名/名称关键词（优先归到 SYSTEM）。 */
+    private val systemPackages = listOf(
+        "com.android.settings",
+        "com.vivo.settings",
+        "com.miui.securitycenter",
+        "com.huawei.systemmanager",
+        "com.coloros.safecenter",
+        "com.oplus.safecenter",
+        "com.iqoo.secure",
+        "com.bbk.launcher2",
+    )
+    private val systemLabels = listOf("设置", "系统设置", "系统服务", "权限管理")
+
+    /**
+     * 返回 (分类 key, 分类中文名)，分类为 Smart Launcher 的 6 类之一。
+     * 未命中返回 ("TOOLS","工具") 兜底。
+     */
     fun match(packageName: String, label: String): Pair<String, String> {
+        val pkgL = packageName.lowercase()
+        // 系统设置类优先归到 SYSTEM
+        if (systemPackages.any { pkgL == it || pkgL.startsWith("$it.") } ||
+            systemLabels.any { label.contains(it) }
+        ) {
+            return "SYSTEM" to nameOf("SYSTEM")
+        }
+        val legacy = matchLegacy(packageName, label).first
+        val smart = legacyToSmart[legacy] ?: "TOOLS"
+        return smart to nameOf(smart)
+    }
+
+    /** 按 Smart Launcher 6 类的顺序。 */
+    val ORDER: List<String> = listOf(
+        "COMMUNICATION", "NETWORK", "GAME", "MEDIA", "TOOLS", "SYSTEM",
+    )
+
+    /** 分类中文名（Smart Launcher 6 类）。 */
+    fun nameOf(key: String): String = smartLauncherNames[key] ?: "工具"
+
+    /** 旧 16 类规则的匹配（返回旧 key），供 match() 映射用。 */
+    private fun matchLegacy(packageName: String, label: String): Pair<String, String> {
         val pkg = packageName.lowercase()
-        packageOverrides[pkg]?.let { key -> return key to nameOf(key) }
+        packageOverrides[pkg]?.let { key -> return key to legacyNameOf(key) }
         var bestKey: String? = null
         var bestLen = 0
         for (e in packageRules) {
             for (raw in e.keywords) {
                 val kw = raw.lowercase()
-                if (pkg == kw) return e.key to e.name
+                if (pkg == kw) return e.key to legacyNameOf(e.key)
                 if (kw.length >= 4 && pkg.contains(kw) && kw.length > bestLen) {
                     bestLen = kw.length
                     bestKey = e.key
                 }
             }
         }
-        if (bestKey != null) return bestKey to nameOf(bestKey)
+        if (bestKey != null) return bestKey to legacyNameOf(bestKey)
         val name = label.lowercase()
         var labelKey: String? = null
         var labelLen = 0
@@ -181,7 +252,7 @@ object CategoryRules {
                 }
             }
         }
-        return labelKey?.let { it to nameOf(it) } ?: ("UNSORTED" to "新应用·待确认")
+        return labelKey?.let { it to legacyNameOf(it) } ?: ("UNSORTED" to "新应用·待确认")
     }
 
     private val names = mapOf(
@@ -191,11 +262,5 @@ object CategoryRules {
         "GAME" to "游戏", "OFFICE" to "办公", "LIFE" to "生活", "UNSORTED" to "新应用·待确认",
     )
 
-    fun nameOf(key: String): String = names[key] ?: "新应用·待确认"
-
-    /** 文件夹展示顺序（客户端排序用，UNSORTED 放最后）。 */
-    val ORDER: List<String> = listOf(
-        "SHOPPING", "SOCIAL", "PHOTO", "VIDEO", "MUSIC", "NEWS", "READING", "FINANCE",
-        "TRAVEL", "TOOLS", "EDUCATION", "HEALTH", "GAME", "OFFICE", "LIFE", "UNSORTED",
-    )
+    private fun legacyNameOf(key: String): String = names[key] ?: "新应用·待确认"
 }
