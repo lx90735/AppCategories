@@ -30,12 +30,16 @@ object AutoClassifyEngine {
             autoStore.put(packageName, outcome.category)
             autoStore.markAutoEvent(System.currentTimeMillis())
             if (settings.notifyOnAutoClassify) {
-                AutoClassifyNotifier.notifyAutoClassified(
-                    context,
-                    label = label,
-                    categoryName = outcome.category.displayName,
-                    packageName = packageName,
-                )
+                if (outcome.ruleHit) {
+                    AutoClassifyNotifier.notifyAutoClassified(
+                        context,
+                        label = label,
+                        categoryName = outcome.category.displayName,
+                        packageName = packageName,
+                    )
+                } else {
+                    AutoClassifyNotifier.notifyNeedsConfirmation(context, label = label, packageName = packageName)
+                }
             }
         }
         return outcome

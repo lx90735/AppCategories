@@ -156,12 +156,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val manual = manualStore.getAll()
             val auto = autoStore.getAll()
-            val combined = LinkedHashMap<String, AppCategory>(auto)
-            combined.putAll(manual)
             val defaults = LinkedHashMap<String, AppCategory>()
             val choices = LinkedHashMap<String, AppCategory?>()
             for (a in snapshot.apps) {
-                val guess = manual[a.packageName] ?: AppClassifier.classify(a, combined).category
+                // 确认页默认建议：手工确认优先 -> 规则链；未命中的明确落到待确认桶
+                val guess = manual[a.packageName]
+                    ?: AppClassifier.classify(a, mapOf()).takeIf { it.reason != Reason.DEFAULT }?.category
+                    ?: AppCategory.UNSORTED
                 defaults[a.packageName] = guess
                 choices[a.packageName] = guess
             }
@@ -187,7 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val newChoices = LinkedHashMap<String, AppCategory?>()
             for (a in state.apps) {
                 newChoices[a.packageName] = if (checked) {
-                    state.defaultCategories[a.packageName] ?: AppCategory.OTHER
+                    state.defaultCategories[a.packageName] ?: AppCategory.UNSORTED
                 } else {
                     null
                 }
@@ -207,6 +208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 for (pkg in plan.removedAuto) {
                     manualStore.remove(pkg)
+                    // 未勾选的包：只清自动记录，下一次扫描会重新落入「新应用·待确认」，不会留在待确认里消失
                     autoStore.remove(pkg)
                 }
                 manualStore.putAll(plan.confirmed)
@@ -257,10 +259,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreAuto(packageName: String) {
         viewModelScope.launch {
             manualStore.remove(packageName)
+            autoStore.remove(packageName)
             refreshAll()
         }
     }
 
+    /** 从待确认桶里把应用移除（不再自动归类，等同于不归类）。 */
     fun ignoreApp(packageName: String) {
         viewModelScope.launch {
             manualStore.remove(packageName)

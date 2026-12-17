@@ -61,4 +61,34 @@ object AutoClassifyNotifier {
             // SecurityException：用户拒绝了通知权限，静默忽略——归类本身已经完成
         }
     }
+
+    /** 新装应用未命中规则、进入「新应用·待确认」时提醒用户去确认。 */
+    fun notifyNeedsConfirmation(context: Context, label: String, packageName: String) {
+        ensureChannel(context)
+        val nm = NotificationManagerCompat.from(context)
+        if (!nm.areNotificationsEnabled()) return
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("focus_package", packageName)
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            (packageName + "_unsorted").hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("有新应用待确认")
+            .setContentText("「$label」没有匹配到分类，已放入「新应用·待确认」")
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        try {
+            nm.notify(NOTIFICATION_ID + 1, notification)
+        } catch (t: Throwable) {
+        }
+    }
 }

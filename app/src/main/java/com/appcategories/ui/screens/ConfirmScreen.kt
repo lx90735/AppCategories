@@ -175,7 +175,10 @@ fun ConfirmScreen(
                             icon = vm.iconFor(item),
                             onToggle = {
                                 val cur = state.choices[item.packageName]
-                                vm.toggleConfirmChoice(item.packageName, if (cur == null) state.defaultCategories[item.packageName] ?: AppCategory.OTHER else null)
+                                vm.toggleConfirmChoice(
+                                    item.packageName,
+                                    if (cur == null) state.defaultCategories[item.packageName] ?: AppCategory.UNSORTED else null,
+                                )
                             },
                             onPickCategory = { cat ->
                                 vm.toggleConfirmChoice(item.packageName, cat)
@@ -303,7 +306,7 @@ private fun CategoryPickerGrid(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val list = AppCategory.entries
+        val list = AppCategory.entries.filter { it != AppCategory.UNSORTED }
         for (row in list.chunked(4)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (cat in row) {

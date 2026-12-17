@@ -2,6 +2,7 @@ package com.appcategories.ui.theme
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Movie
@@ -40,6 +41,7 @@ val AppCategory.icon: ImageVector
         AppCategory.OFFICE -> Icons.Filled.WorkOutline
         AppCategory.LIFE -> Icons.Filled.Spa
         AppCategory.OTHER -> Icons.Filled.Category
+        AppCategory.UNSORTED -> Icons.Filled.QuestionMark
     }
 
 val AppCategory.color: Color

@@ -25,6 +25,7 @@ object AppOrganizer {
         val out = LinkedHashMap<AppCategory, MutableList<Row>>()
         for (app in apps) {
             val res = AppClassifier.classify(app, combined)
+            // 严格按枚举顺序输出，便于界面稳定（UNSORTED 放在 OTHER 之前，其他分类靠前）
             out.getOrPut(res.category) { ArrayList() }.add(Row(app, res.category, res.reason))
         }
         for ((_, rows) in out) {

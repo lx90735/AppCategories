@@ -456,7 +456,8 @@ private fun AppRowItem(row: AppRow, icon: ImageBitmap?, onClick: () -> Unit) {
             Text(
                 when {
                     row.isManual -> "你确认的分类"
-                    row.reason == Reason.DEFAULT -> "未识别到分类 · 点击调整"
+                    row.category == AppCategory.UNSORTED -> "待确认 · 点开认领到分类"
+                    row.reason == Reason.DEFAULT -> "待确认 · 点开认领到分类"
                     else -> "自动识别"
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -470,6 +471,15 @@ private fun AppRowItem(row: AppRow, icon: ImageBitmap?, onClick: () -> Unit) {
                     "人工确认",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        } else if (row.category == AppCategory.UNSORTED) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Text(
+                    "待确认",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -634,6 +644,7 @@ private fun AppDetailSheet(
                 Text(
                     when {
                         row.isManual -> "当前分类：${row.category.displayName}（人工确认）"
+                        row.category == AppCategory.UNSORTED -> "当前分类：${row.category.displayName}（未命中规则，等你确认）"
                         row.reason == Reason.DEFAULT -> "当前分类：${row.category.displayName}（自动兜底）"
                         else -> "当前分类：${row.category.displayName}（规则识别）"
                     },
@@ -646,7 +657,10 @@ private fun AppDetailSheet(
         Text("改为其他分类", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(AppCategory.entries, key = { it.name }) { cat ->
+            items(
+                AppCategory.entries.filter { it != AppCategory.UNSORTED },
+                key = { it.name },
+            ) { cat ->
                 val active = selected == cat
                 Surface(
                     onClick = {

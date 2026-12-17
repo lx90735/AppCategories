@@ -17,16 +17,24 @@ import org.junit.Test
 class ClassifierTest {
 
     @Test
-    fun `aggregator apps fall into default other`() {
+    fun `unknown app lands in unsorted bucket`() {
         assertNull(RuleBook.match("com.example.qq.nonexistent.app", "不存在的聚合名"))
         assertNull(RuleBook.matchLabel(""))
-        // 经过分类器后进入“其他”
+        // 未命中任何规则 -> 进入「新应用·待确认」，而不是悄悄塞进“其他”
         val res = AppClassifier.classify(
             InstalledApp("com.example.qq.nonexistent.app", "不存在的聚合名"),
             emptyMap(),
         )
-        assertEquals(AppCategory.OTHER, res.category)
+        assertEquals(AppCategory.UNSORTED, res.category)
         assertEquals(Reason.DEFAULT, res.reason)
+    }
+
+    @Test
+    fun `manual choice of other is honoured`() {
+        val app = InstalledApp("com.example.qq.nonexistent.app", "不存在的聚合名")
+        val res = AppClassifier.classify(app, mapOf(app.packageName to AppCategory.OTHER))
+        assertEquals(AppCategory.OTHER, res.category)
+        assertEquals(Reason.MANUAL, res.reason)
     }
 
     @Test
@@ -76,8 +84,8 @@ class ClassifierTest {
         val groups = AppOrganizer.organize(apps, manual = emptyMap(), auto = emptyMap())
         assertEquals(AppCategory.SOCIAL, groups[AppCategory.SOCIAL]!![0].category)
         assertEquals(AppCategory.SHOPPING, groups[AppCategory.SHOPPING]!![0].category)
-        assertEquals(AppCategory.OTHER, groups[AppCategory.OTHER]!![0].category)
-        assertEquals(Reason.DEFAULT, groups[AppCategory.OTHER]!![0].reason)
+        assertEquals(AppCategory.UNSORTED, groups[AppCategory.UNSORTED]!![0].category)
+        assertEquals(Reason.DEFAULT, groups[AppCategory.UNSORTED]!![0].reason)
     }
 
     @Test
@@ -99,9 +107,20 @@ class ClassifierTest {
     }
 
     @Test
-    fun `auto assigner returns null for unknown app`() {
+    fun `auto assigner puts unknown app into unsorted bucket`() {
         val auto = mutableMapOf<String, AppCategory>()
-        assertNull(AutoAssigner.assign("x.y.zzz.unknown", "完全未知的应用", emptyMap(), auto))
+        // 规则未命中：仍然写入待确认桶，并标记 ruleHit=false，提醒用户去确认
+        val out = AutoAssigner.assign("x.y.zzz.unknown", "完全未知的应用", emptyMap(), auto)
+        assertEquals(AppCategory.UNSORTED, out!!.category)
+        assertFalse(out.ruleHit)
+        assertTrue(out.changed)
+        assertEquals(AppCategory.UNSORTED, auto["x.y.zzz.unknown"])
+    }
+
+    @Test
+    fun `auto assigner can opt out of unsorted bucket`() {
+        val auto = mutableMapOf<String, AppCategory>()
+        assertNull(AutoAssigner.assign("x.y.zzz.unknown", "完全未知的应用", emptyMap(), auto, allowUnsorted = false))
         assertTrue(auto.isEmpty())
     }
 

@@ -26,4 +26,10 @@ enum class AppCategory(
     OFFICE("办公", 0xFF64748B, "office"),
     LIFE("生活", 0xFFEC4899, "life"),
     OTHER("其他", 0xFF94A3B8, "other"),
+
+    /**
+     * 新应用·待确认：新装应用没有命中任何规则时先放这里，由用户决定并入已有分类还是保持未归类。
+     * 它不是一个「内容分类」，不能由规则自动命中，只能由用户的确认动作产生。
+     */
+    UNSORTED("新应用·待确认", 0xFFF59E0B, "unsorted"),
 }
