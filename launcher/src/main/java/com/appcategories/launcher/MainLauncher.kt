@@ -2,22 +2,37 @@ package com.appcategories.launcher
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 /**
- * Smart Launcher 风格的页面路由：
- * home(极简主页) <-上滑/点分类-> appGrid(应用网格) / search / settings
+ * Smart Launcher 风格页面路由：
+ * home(极简主页) ←上滑/点分类→ appGrid / search / settings
  */
 @Composable
 fun MainLauncher(settings: SettingsStore) {
@@ -25,37 +40,45 @@ fun MainLauncher(settings: SettingsStore) {
     val store = remember { LauncherStore(context) }
 
     var rows by remember { mutableStateOf<List<AppRepository.Row>>(emptyList()) }
-    var loaded by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableStateOf(0) }
     var page by remember { mutableStateOf(Page.HOME) }
     var gridCategory by remember { mutableStateOf(CategoryRules.ORDER.first()) }
     var folderMenuFor by remember { mutableStateOf<CategoryEntry?>(null) }
     var appMenuFor by remember { mutableStateOf<String?>(null) }
     var moveTarget by remember { mutableStateOf<String?>(null) }
+    var editMenuFor by remember { mutableStateOf(false) }
 
     LaunchedEffect(refreshTick) {
         rows = AppRepository.loadApps(context, store.manualCategories(), store.hiddenApps())
-        loaded = true
     }
 
     val categories: List<CategoryEntry> = remember(rows) {
         buildCategoryEntries(rows, store.folderOrder())
+    }
+    val dockApps: List<AppRepository.Row> = remember(rows, store.dockApps()) {
+        store.dockApps().mapNotNull { pkg -> rows.firstOrNull { it.packageName == pkg } }
     }
 
     when (page) {
         Page.HOME -> {
             SmartHomeScreen(
                 categories = categories,
+                dockApps = if (settings.dockEnabled) dockApps else emptyList(),
+                showLabels = settings.showLabels,
+                showBadge = settings.showBadge,
                 onOpenCategory = { key ->
                     gridCategory = key
                     page = Page.GRID
                 },
                 onOpenGrid = {
-                    gridCategory = CategoryRules.ORDER.first()
+                    gridCategory = if (settings.startView in CategoryRules.ORDER) settings.startView
+                    else CategoryRules.ORDER.first()
                     page = Page.GRID
                 },
                 onSearch = { page = Page.SEARCH },
                 onLongPressCategory = { entry -> folderMenuFor = entry },
+                onLongPressHome = { editMenuFor = true },
+                onLaunch = { pkg -> AppRepository.launch(context, pkg) },
                 onSettings = { page = Page.SETTINGS },
             )
             BackHandler { /* 主页不退出 */ }
@@ -70,8 +93,15 @@ fun MainLauncher(settings: SettingsStore) {
                 entries = categories,
                 selectedKey = gridCategory,
                 apps = apps,
+                columns = settings.gridColumns,
+                iconSizeDp = settings.iconSizeDp,
+                showLabels = settings.showLabels,
+                showCategoryBar = settings.categoryBar,
                 onSelectCategory = { gridCategory = it },
-                onLaunch = { pkg -> AppRepository.launch(context, pkg) },
+                onLaunch = { pkg ->
+                    AppRepository.launch(context, pkg)
+                    if (settings.closeAfterLaunch) page = Page.HOME
+                },
                 onLongClick = { pkg -> appMenuFor = pkg },
                 onBack = { page = Page.HOME },
                 onSearch = { page = Page.SEARCH },
@@ -89,7 +119,10 @@ fun MainLauncher(settings: SettingsStore) {
 
         Page.SETTINGS -> {
             BackHandler { page = Page.HOME }
-            SettingsScreen(settings, onBack = { page = Page.HOME })
+            SettingsScreen(
+                settings = settings,
+                onBack = { page = Page.HOME },
+            )
         }
     }
 
@@ -148,9 +181,77 @@ fun MainLauncher(settings: SettingsStore) {
             onDismiss = { moveTarget = null; appMenuFor = null },
         )
     }
+
+    // 主页长按 = 编辑模式菜单
+    if (editMenuFor) {
+        EditMenuDialog(
+            onDismiss = { editMenuFor = false },
+            onAddIcon = { editMenuFor = false; page = Page.GRID },
+            onWallpaper = { editMenuFor = false; page = Page.SETTINGS },
+            onAppearance = { editMenuFor = false; page = Page.SETTINGS },
+            onSettings = { editMenuFor = false; page = Page.SETTINGS },
+        )
+    }
 }
 
 enum class Page { HOME, GRID, SEARCH, SETTINGS }
+
+/** 主页长按编辑菜单（Smart Launcher 的编辑模式入口）。 */
+@Composable
+private fun EditMenuDialog(
+    onDismiss: () -> Unit,
+    onAddIcon: () -> Unit,
+    onWallpaper: () -> Unit,
+    onAppearance: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .clip(RoundedCornerShape(22.dp)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    "主页编辑",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                EditRow("添加图标", "进入应用网格选择应用", onAddIcon)
+                EditRow("壁纸", "设置桌面壁纸", onWallpaper)
+                EditRow("全局外观", "主题 / 图标 / 字体 / 动画", onAppearance)
+                EditRow("显示所有设置", "打开完整设置页", onSettings)
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                    Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditRow(title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 /** 把应用列表按 6 类聚合成分类展示模型（固定顺序，空分类也保留）。 */
 private fun buildCategoryEntries(

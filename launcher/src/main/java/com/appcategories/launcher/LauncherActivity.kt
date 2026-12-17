@@ -61,19 +61,28 @@ class LauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val settings = remember { SettingsStore(this) }
-            val scheme = if (settings.darkMode) {
+            val dark = when (settings.theme) {
+                "light" -> false
+                "system" -> androidx.compose.foundation.isSystemInDarkTheme()
+                else -> true
+            }
+            val scheme = if (dark) {
                 darkColorScheme(
                     primary = Color(0xFF3B82F6),
-                    background = Color(0xFF0B1220),
-                    surface = Color(0xFF111A2E),
-                    onSurface = Color(0xFFE6ECF5),
-                    onSurfaceVariant = Color(0xFF93A1B8),
+                    background = Color(0xFF0E1319),
+                    surface = Color(0xFF1A212B),
+                    surfaceVariant = Color(0xFF222B36),
+                    onBackground = Color(0xFFE6EDF3),
+                    onSurface = Color(0xFFE6EDF3),
+                    onSurfaceVariant = Color(0xFF8A99AD),
                 )
             } else {
                 lightColorScheme(
                     primary = Color(0xFF2563EB),
-                    background = Color(0xFFF4F6FA),
+                    background = Color(0xFFF3F6FA),
                     surface = Color(0xFFFFFFFF),
+                    surfaceVariant = Color(0xFFEDF1F7),
+                    onBackground = Color(0xFF0F172A),
                     onSurface = Color(0xFF0F172A),
                     onSurfaceVariant = Color(0xFF64748B),
                 )
