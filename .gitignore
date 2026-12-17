@@ -22,3 +22,6 @@ Thumbs.db
 # Build logs / emulator logs
 *.log
 /build_emu.log
+
+# WorkBuddy workspace metadata
+.workbuddy/

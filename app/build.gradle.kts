@@ -51,6 +51,13 @@ android {
             // 有正式签名就用正式签名，否则回退到 debug 签名，保证 assembleRelease 始终能产出可安装的 APK
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+
+        // 不签名构建：仅用于本地手动安装 / 测试，产出 app/build/outputs/apk/unsigned/app-unsigned.apk
+        create("unsigned") {
+            isMinifyEnabled = false
+            matchingFallbacks += listOf("release")
+            signingConfig = null
+        }
     }
 
     compileOptions {
